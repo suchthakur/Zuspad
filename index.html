@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zuspad — Private Notes</title>
+  <style>
+    :root {
+      --bg: #161614;
+      --surface: #1f1f1c;
+      --surface-hover: #262622;
+      --border: #2e2e2a;
+      --text: #e2dfd7;
+      --muted: #938f85;
+      --accent: #d4a373;
+      --accent-text: #161614;
+      --danger: #c86d6d;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+      padding: 24px 16px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 640px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 20px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    h1 span { color: var(--accent); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+
+    input, textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 13px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      margin-bottom: 12px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input:focus, textarea:focus { border-color: var(--accent); }
+
+    textarea { resize: vertical; min-height: 100px; }
+
+    button {
+      background: var(--accent);
+      color: var(--accent-text);
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    button:hover { opacity: 0.9; }
+
+    button.secondary {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      font-weight: 500;
+    }
+
+    button.secondary:hover { color: var(--text); border-color: var(--muted); }
+
+    button.danger {
+      background: transparent;
+      color: var(--danger);
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .tab {
+      flex: 1;
+      background: var(--bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .tab.active {
+      background: var(--surface-hover);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .note-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      margin-bottom: 12px;
+    }
+
+    .note-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+
+    .note-title { font-weight: 600; font-size: 1.02rem; }
+
+    .note-body {
+      color: #c7c3b8;
+      font-size: 0.93rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .note-actions { display: flex; gap: 4px; flex-shrink: 0; }
+
+    .status {
+      font-size: 0.85rem;
+      color: var(--danger);
+      margin-top: 8px;
+      min-height: 20px;
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 32px 0;
+      font-size: 0.92rem;
+    }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Zus<span>pad</span></h1>
+      <button id="logoutBtn" class="secondary hidden" onclick="logout()">Log out</button>
+    </header>
+
+    <!-- Auth Section -->
+    <div id="authView" class="card">
+      <div class="tabs">
+        <button id="loginTab" class="tab active" onclick="switchMode('login')">Log in</button>
+        <button id="registerTab" class="tab" onclick="switchMode('register')">Create account</button>
+      </div>
+      <form onsubmit="handleAuth(event)">
+        <input id="username" type="text" placeholder="Username" required autocomplete="username" />
+        <input id="password" type="password" placeholder="Password" required autocomplete="current-password" />
+        <button type="submit" id="authSubmitBtn" style="width: 100%;">Log in</button>
+      </form>
+      <div id="authError" class="status"></div>
+    </div>
+
+    <!-- App Section -->
+    <div id="appView" class="hidden">
+      <div class="card">
+        <input id="noteTitle" type="text" placeholder="Note title..." />
+        <textarea id="noteContent" placeholder="Write your private note here..."></textarea>
+        <div style="display: flex; gap: 8px; justify-content: flex-end;">
+          <button id="cancelEditBtn" class="secondary hidden" onclick="resetForm()">Cancel</button>
+          <button id="saveNoteBtn" onclick="saveNote()">Save note</button>
+        </div>
+      </div>
+
+      <div id="notesList"></div>
+    </div>
+  </div>
+
+  <script>
+    let mode = "login";
+    let token = localStorage.getItem("zuspad_token") || "";
+    let editingId = null;
+
+    function switchMode(newMode) {
+      mode = newMode;
+      document.getElementById("loginTab").classList.toggle("active", mode === "login");
+      document.getElementById("registerTab").classList.toggle("active", mode === "register");
+      document.getElementById("authSubmitBtn").textContent = mode === "login" ? "Log in" : "Create account";
+      document.getElementById("authError").textContent = "";
+    }
+
+    async function handleAuth(e) {
+      e.preventDefault();
+      const errEl = document.getElementById("authError");
+      errEl.textContent = "";
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+
+      try {
+        const res = await fetch(`/${mode}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Authentication failed");
+
+        token = data.access_token || data.token;
+        localStorage.setItem("zuspad_token", token);
+        showApp();
+      } catch (err) {
+        errEl.textContent = err.message;
+      }
+    }
+
+    async function logout() {
+      try {
+        await fetch("/logout", {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+      } catch (_) {}
+      token = "";
+      localStorage.removeItem("zuspad_token");
+      document.getElementById("authView").classList.remove("hidden");
+      document.getElementById("appView").classList.add("hidden");
+      document.getElementById("logoutBtn").classList.add("hidden");
+    }
+
+    function showApp() {
+      document.getElementById("authView").classList.add("hidden");
+      document.getElementById("appView").classList.remove("hidden");
+      document.getElementById("logoutBtn").classList.remove("hidden");
+      loadNotes();
+    }
+
+    async function loadNotes() {
+      const list = document.getElementById("notesList");
+      try {
+        const res = await fetch("/notes", {
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+        if (res.status === 401) return logout();
+        const data = await res.json();
+        const notes = Array.isArray(data) ? data : (data.notes || []);
+
+        if (!notes.length) {
+          list.innerHTML = `<div class="empty">No notes yet. Write your first one above.</div>`;
+          return;
+        }
+
+        list.innerHTML = notes.map(n => `
+          <div class="note-item">
+            <div class="note-header">
+              <div class="note-title">${escapeHtml(n.title || "Untitled")}</div>
+              <div class="note-actions">
+                <button class="secondary" style="padding: 4px 10px; font-size: 0.82rem;" onclick='startEdit(${JSON.stringify(n)})'>Edit</button>
+                <button class="danger" onclick="deleteNote('${n.id}')">Delete</button>
+              </div>
+            </div>
+            <div class="note-body">${escapeHtml(n.content || n.body || "")}</div>
+          </div>
+        `).join("");
+      } catch (err) {
+        list.innerHTML = `<div class="empty">Unable to load notes.</div>`;
+      }
+    }
+
+    async function saveNote() {
+      const title = document.getElementById("noteTitle").value.trim();
+      const content = document.getElementById("noteContent").value.trim();
+      if (!title && !content) return;
+
+      const url = editingId ? `/notes/${editingId}` : "/notes";
+      const method = editingId ? "PATCH" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify({ title: title || "Untitled", content })
+      });
+
+      if (res.ok) {
+        resetForm();
+        loadNotes();
+      }
+    }
+
+    function startEdit(note) {
+      editingId = note.id;
+      document.getElementById("noteTitle").value = note.title || "";
+      document.getElementById("noteContent").value = note.content || note.body || "";
+      document.getElementById("saveNoteBtn").textContent = "Update note";
+      document.getElementById("cancelEditBtn").classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function resetForm() {
+      editingId = null;
+      document.getElementById("noteTitle").value = "";
+      document.getElementById("noteContent").value = "";
+      document.getElementById("saveNoteBtn").textContent = "Save note";
+      document.getElementById("cancelEditBtn").classList.add("hidden");
+    }
+
+    async function deleteNote(id) {
