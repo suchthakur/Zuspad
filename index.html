@@ -75,7 +75,7 @@
 
     input:focus, textarea:focus { border-color: var(--accent); }
 
-    textarea { resize: vertical; min-height: 100px; }
+    textarea { resize: vertical; min-height: 110px; }
 
     button {
       background: var(--accent);
@@ -134,19 +134,19 @@
       margin-bottom: 12px;
     }
 
-    .note-header {
+    .note-meta {
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
+      align-items: center;
       gap: 12px;
-      margin-bottom: 6px;
+      margin-bottom: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
     }
 
-    .note-title { font-weight: 600; font-size: 1.02rem; }
-
     .note-body {
-      color: #c7c3b8;
-      font-size: 0.93rem;
+      color: var(--text);
+      font-size: 0.95rem;
       white-space: pre-wrap;
       word-break: break-word;
     }
@@ -159,6 +159,8 @@
       margin-top: 8px;
       min-height: 20px;
     }
+
+    .status.ok { color: var(--accent); }
 
     .empty {
       text-align: center;
@@ -184,18 +186,17 @@
         <button id="registerTab" class="tab" onclick="switchMode('register')">Create account</button>
       </div>
       <form onsubmit="handleAuth(event)">
-        <input id="username" type="text" placeholder="Username" required autocomplete="username" />
-        <input id="password" type="password" placeholder="Password" required autocomplete="current-password" />
+        <input id="email" type="email" placeholder="Email address" required autocomplete="email" />
+        <input id="password" type="password" placeholder="Password (min 12 characters)" minlength="12" required />
         <button type="submit" id="authSubmitBtn" style="width: 100%;">Log in</button>
       </form>
-      <div id="authError" class="status"></div>
+      <div id="authStatus" class="status"></div>
     </div>
 
     <!-- App Section -->
     <div id="appView" class="hidden">
       <div class="card">
-        <input id="noteTitle" type="text" placeholder="Note title..." />
-        <textarea id="noteContent" placeholder="Write your private note here..."></textarea>
+        <textarea id="noteText" maxlength="2000" placeholder="Write your private note here (up to 2,000 characters)..."></textarea>
         <div style="display: flex; gap: 8px; justify-content: flex-end;">
           <button id="cancelEditBtn" class="secondary hidden" onclick="resetForm()">Cancel</button>
           <button id="saveNoteBtn" onclick="saveNote()">Save note</button>
@@ -216,30 +217,44 @@
       document.getElementById("loginTab").classList.toggle("active", mode === "login");
       document.getElementById("registerTab").classList.toggle("active", mode === "register");
       document.getElementById("authSubmitBtn").textContent = mode === "login" ? "Log in" : "Create account";
-      document.getElementById("authError").textContent = "";
+      const statusEl = document.getElementById("authStatus");
+      statusEl.textContent = "";
+      statusEl.className = "status";
     }
 
     async function handleAuth(e) {
       e.preventDefault();
-      const errEl = document.getElementById("authError");
-      errEl.textContent = "";
-      const username = document.getElementById("username").value.trim();
+      const statusEl = document.getElementById("authStatus");
+      statusEl.textContent = "";
+      statusEl.className = "status";
+
+      const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
 
       try {
         const res = await fetch(`/${mode}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username, password })
+          body: JSON.stringify({ email, password })
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Authentication failed");
+        if (!res.ok) {
+          const msg = Array.isArray(data.detail) ? data.detail[0].msg : (data.detail || "Authentication failed");
+          throw new Error(msg);
+        }
 
-        token = data.access_token || data.token;
+        if (mode === "register") {
+          switchMode("login");
+          statusEl.textContent = "Account created! Click Log in above.";
+          statusEl.className = "status ok";
+          return;
+        }
+
+        token = data.access_token;
         localStorage.setItem("zuspad_token", token);
         showApp();
       } catch (err) {
-        errEl.textContent = err.message;
+        statusEl.textContent = err.message;
       }
     }
 
@@ -272,7 +287,7 @@
         });
         if (res.status === 401) return logout();
         const data = await res.json();
-        const notes = Array.isArray(data) ? data : (data.notes || []);
+        const notes = data.notes || [];
 
         if (!notes.length) {
           list.innerHTML = `<div class="empty">No notes yet. Write your first one above.</div>`;
@@ -281,14 +296,14 @@
 
         list.innerHTML = notes.map(n => `
           <div class="note-item">
-            <div class="note-header">
-              <div class="note-title">${escapeHtml(n.title || "Untitled")}</div>
+            <div class="note-meta">
+              <span>${new Date(n.updated_at).toLocaleString()}</span>
               <div class="note-actions">
-                <button class="secondary" style="padding: 4px 10px; font-size: 0.82rem;" onclick='startEdit(${JSON.stringify(n)})'>Edit</button>
+                <button class="secondary" style="padding: 4px 10px; font-size: 0.8rem;" onclick='startEdit(${JSON.stringify(n)})'>Edit</button>
                 <button class="danger" onclick="deleteNote('${n.id}')">Delete</button>
               </div>
             </div>
-            <div class="note-body">${escapeHtml(n.content || n.body || "")}</div>
+            <div class="note-body">${escapeHtml(n.text)}</div>
           </div>
         `).join("");
       } catch (err) {
@@ -297,9 +312,8 @@
     }
 
     async function saveNote() {
-      const title = document.getElementById("noteTitle").value.trim();
-      const content = document.getElementById("noteContent").value.trim();
-      if (!title && !content) return;
+      const text = document.getElementById("noteText").value.trim();
+      if (!text) return;
 
       const url = editingId ? `/notes/${editingId}` : "/notes";
       const method = editingId ? "PATCH" : "POST";
@@ -310,7 +324,7 @@
           "Content-Type": "application/json",
           "Authorization": `Bearer ${token}`
         },
-        body: JSON.stringify({ title: title || "Untitled", content })
+        body: JSON.stringify({ text })
       });
 
       if (res.ok) {
@@ -321,8 +335,7 @@
 
     function startEdit(note) {
       editingId = note.id;
-      document.getElementById("noteTitle").value = note.title || "";
-      document.getElementById("noteContent").value = note.content || note.body || "";
+      document.getElementById("noteText").value = note.text;
       document.getElementById("saveNoteBtn").textContent = "Update note";
       document.getElementById("cancelEditBtn").classList.remove("hidden");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -330,10 +343,5 @@
 
     function resetForm() {
       editingId = null;
-      document.getElementById("noteTitle").value = "";
-      document.getElementById("noteContent").value = "";
+      document.getElementById("noteText").value = "";
       document.getElementById("saveNoteBtn").textContent = "Save note";
-      document.getElementById("cancelEditBtn").classList.add("hidden");
-    }
-
-    async function deleteNote(id) {
