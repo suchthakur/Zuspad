@@ -237,6 +237,11 @@ async def unhandled_error(request: Request, exc: Exception):
     })
     return JSONResponse(status_code=500, content={"detail": "Something went wrong"})
 
+from fastapi.responses import FileResponse
+
+@app.get("/", include_in_schema=False)
+def serve_ui():
+    return FileResponse("index.html")
 
 @app.get("/health")
 def health():
