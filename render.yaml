@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: private-notes-api
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    disk:
+      name: notes-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_PATH
+        value: /var/data/notes.db
+      - key: SECURITY_LOG_FILE
+        value: /var/data/security.log
+      - key: SESSION_TTL_SECONDS
+        value: "604800"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: CORS_ORIGINS
+        sync: false
